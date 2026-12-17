@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Flip Dash</title>
+<meta name="claude:search" content="Flip Dash is a one-tap gravity-flip runner game. Tap or press space to flip between floor and ceiling, dodge spikes and collect glowing orbs. Neon indigo look, works on phone and desktop. Similar to Geometry Dash or Gravity Guy.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#150f33;--ink:#fff4dc;--coral:#ff5e5b;--mint:#3ef2c1;--gold:#ffd86b;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:"Bungee",system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+body{display:flex;align-items:center;justify-content:center}
+canvas{max-width:100%;max-height:100%;aspect-ratio:2/3;height:100%;background:#1f1650;border-radius:12px;box-shadow:0 0 40px #3ef2c133;cursor:pointer}
+@media (min-aspect-ratio:2/3){canvas{height:96%;width:auto}}
+</style>
+</head>
+<body>
+<canvas id="c" width="400" height="600" aria-label="Flip Dash game"></canvas>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=400,H=600;
+const TOP=170,BOT=430,S=28,PX=80,G=0.9;
+const C={coral:'#ff5e5b',mint:'#3ef2c1',gold:'#ffd86b',ink:'#fff4dc'};
+let best=0;try{best=+localStorage.getItem('flipdash')||0}catch(e){}
+let last=null,prevScore=null;try{const v=localStorage.getItem('flipdash_last');if(v!==null)last=+v}catch(e){}
+let AC=null;
+function beep(f,d,t,v,e){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();const n=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(e,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(AC.destination);o.start(n);o.stop(n+d)}catch(x){}}
+let st='ready',p,obs,orbs,parts,speed,dist,score,orbsGot,next,off,shake;
+function reset(){p={y:BOT-S,vy:0,dir:1,rot:0,trail:[]};obs=[];orbs=[];parts=[];speed=5;dist=0;score=0;orbsGot=0;next=300;off=0;shake=0}
+reset();
+function flip(){
+  if(st==='ready'){st='play';beep(400,.15,'square',.06,800);return}
+  if(st==='over'){if(over>25){reset();st='play';beep(400,.15,'square',.06,800)}return}
+  p.dir*=-1;p.vy=p.dir*3;beep(p.dir>0?420:620,.09,'square',.05,p.dir>0?300:900);
+}
+let over=0;
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();flip()}});
+cv.addEventListener('pointerdown',e=>{e.preventDefault();flip()});
+function burst(px,py,col,n){for(let i=0;i<n;i++)parts.push({x:px,y:py,vx:(Math.random()-.5)*8,vy:(Math.random()-.5)*8,l:30+Math.random()*20,c:col})}
+function spawn(){
+  const r=Math.random(),ceil=Math.random()<.5;
+  if(r<.55){const n=1+(Math.random()<.35?1:0);for(let i=0;i<n;i++)obs.push({x:W+20+i*34,w:34,ceil})}
+  else if(r<.85){const lane=[BOT-S/2-6,(TOP+BOT)/2,TOP+S/2+6][Math.floor(Math.random()*3)];for(let i=0;i<3;i++)orbs.push({x:W+30+i*40,y:lane})}
+  else{obs.push({x:W+20,w:34,ceil:true});obs.push({x:W+20+150,w:34,ceil:false})}
+  next=270+Math.random()*130+speed*12;
+}
+function update(){
+  if(st==='play'){
+    speed=Math.min(11,5+dist/2200);dist+=speed;score=Math.floor(dist/10)+orbsGot*10;
+    p.vy+=G*p.dir;p.y+=p.vy;
+    if(p.y>BOT-S){p.y=BOT-S;p.vy=0}
+    if(p.y<TOP){p.y=TOP;p.vy=0}
+    p.rot+=(p.dir>0?1:-1)*(Math.abs(p.vy)>.5?.18:0);
+    if(Math.abs(p.vy)<.5)p.rot=Math.round(p.rot/(Math.PI/2))*(Math.PI/2);
+    p.trail.unshift({y:p.y});if(p.trail.length>8)p.trail.pop();
+    next-=speed;if(next<=0)spawn();
+    off=(off+speed)%40;
+    for(const o of obs){o.x-=speed;
+      const oy=o.ceil?TOP:BOT-36,r={x:o.x+7,y:o.ceil?TOP:BOT-30,w:o.w-14,h:30};
+      if(PX+S-4>r.x&&PX+4<r.x+r.w&&p.y+S-4>r.y&&p.y+4<r.y+r.h){die();break}}
+    for(const o of orbs){o.x-=speed;
+      if(!o.g&&Math.hypot(o.x-(PX+S/2),o.y-(p.y+S/2))<S){o.g=1;orbsGot++;burst(o.x,o.y,C.gold,10);beep(880,.14,'sine',.1,1500)}}
+    obs=obs.filter(o=>o.x>-60);orbs=orbs.filter(o=>o.x>-30&&!o.g);
+  }
+  if(st==='over')over++;
+  parts.forEach(a=>{a.x+=a.vx;a.y+=a.vy;a.l--});parts=parts.filter(a=>a.l>0);
+  if(shake>0)shake--;
+}
+function die(){st='over';over=0;shake=14;beep(260,.6,'sawtooth',.12,40);prevScore=last;last=score;try{localStorage.setItem('flipdash_last',last)}catch(e){}burst(PX+S/2,p.y+S/2,C.coral,40);
+  if(score>best){best=score;try{localStorage.setItem('flipdash',best)}catch(e){}}}
+function text(t,px,py,sz,col,al){x.font=sz+'px Bungee, sans-serif';x.fillStyle=col;x.textAlign=al||'center';x.fillText(t,px,py)}
+function draw(){
+  x.save();if(shake)x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  x.clearRect(-10,-10,W+20,H+20);
+  let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2a1d6e');g.addColorStop(.5,'#1a1245');g.addColorStop(1,'#2a1d6e');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='#ffffff10';for(let i=-1;i<12;i++)x.fillRect(i*40-off,TOP,20,BOT-TOP);
+  x.fillStyle='#120b2e';x.fillRect(0,0,W,TOP);x.fillRect(0,BOT,W,H-BOT);
+  x.fillStyle=C.mint;x.fillRect(0,TOP-4,W,4);x.fillRect(0,BOT,W,4);
+  for(const o of orbs){x.beginPath();x.arc(o.x,o.y,9,0,7);x.fillStyle=C.gold;x.shadowColor=C.gold;x.shadowBlur=14;x.fill();x.shadowBlur=0}
+  x.fillStyle=C.coral;
+  for(const o of obs){x.beginPath();
+    if(o.ceil){x.moveTo(o.x,TOP);x.lineTo(o.x+o.w,TOP);x.lineTo(o.x+o.w/2,TOP+36)}
+    else{x.moveTo(o.x,BOT);x.lineTo(o.x+o.w,BOT);x.lineTo(o.x+o.w/2,BOT-36)}
+    x.fill()}
+  if(st!=='over'){
+    p.trail.forEach((t,i)=>{x.fillStyle=`rgba(62,242,193,${.25-i*.03})`;x.fillRect(PX-i*5,t.y+4,S-8,S-8)});
+    x.save();x.translate(PX+S/2,p.y+S/2);x.rotate(p.rot);
+    x.fillStyle=C.mint;x.shadowColor=C.mint;x.shadowBlur=16;x.fillRect(-S/2,-S/2,S,S);x.shadowBlur=0;
+    x.fillStyle='#150f33';x.fillRect(2,-6*p.dir-3,6,6);x.fillRect(-8,-6*p.dir-3,6,6);
+    x.restore();
+  }
+  parts.forEach(a=>{x.globalAlpha=a.l/50;x.fillStyle=a.c;x.fillRect(a.x,a.y,5,5)});x.globalAlpha=1;
+  text(score,W/2,80,40,C.ink);
+  const pv=st==='over'?prevScore:last;text('Best '+best+'   Pichla '+(pv==null?'-':pv),W/2,115,14,C.mint);
+  if(st==='ready'){
+    text('FLIP DASH',W/2,260,44,C.mint);
+    text('Tap karo, gravity palto!',W/2,500,16,C.ink);
+    text('Spikes se bacho, orbs uthao',W/2,530,13,C.gold);
+  }
+  if(st==='over'){
+    text('Crash!',W/2,250,44,C.coral);
+    text('Ab ka score: '+score,W/2,480,18,C.ink);
+    text('Pichla score: '+(prevScore==null?'-':prevScore),W/2,510,18,C.mint);
+    text((score>=best&&score>0?'Naya record! ':'')+'Phir se tap karo',W/2,545,13,C.gold);
+  }
+  x.restore();
+}
+(function loop(){update();draw();requestAnimationFrame(loop)})();
+</script>
+</body>
+</html>
